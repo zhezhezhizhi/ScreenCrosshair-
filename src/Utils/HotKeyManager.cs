@@ -19,9 +19,14 @@ namespace CrosshairMaster.Utils
         public event Action OnToggleOverlay;
         public event Action OnToggleSettings;
 
+        public bool LastOverlayRegistered { get; private set; }
+        public bool LastSettingsRegistered { get; private set; }
+
         public HotKeyManager(IntPtr hWnd)
         {
             _hWnd = hWnd;
+            LastOverlayRegistered = true;
+            LastSettingsRegistered = true;
             _source = HwndSource.FromHwnd(hWnd);
             if (_source != null)
             {
@@ -29,17 +34,12 @@ namespace CrosshairMaster.Utils
             }
         }
 
-        public void Register(int overlayVK, int overlayMod, int settingsVK, int settingsMod)
+        public bool Register(int overlayVK, int overlayMod, int settingsVK, int settingsMod)
         {
             Unregister();
-            if (overlayVK > 0)
-            {
-                Win32Helper.RegisterHotKey(_hWnd, HOTKEY_ID_OVERLAY, (uint)overlayMod, (uint)overlayVK);
-            }
-            if (settingsVK > 0)
-            {
-                Win32Helper.RegisterHotKey(_hWnd, HOTKEY_ID_SETTINGS, (uint)settingsMod, (uint)settingsVK);
-            }
+            LastOverlayRegistered = overlayVK <= 0 || Win32Helper.RegisterHotKey(_hWnd, HOTKEY_ID_OVERLAY, (uint)overlayMod, (uint)overlayVK);
+            LastSettingsRegistered = settingsVK <= 0 || Win32Helper.RegisterHotKey(_hWnd, HOTKEY_ID_SETTINGS, (uint)settingsMod, (uint)settingsVK);
+            return LastOverlayRegistered && LastSettingsRegistered;
         }
 
         public void Unregister()

@@ -21,9 +21,28 @@ namespace CrosshairMaster.Models
 
         public CrosshairGroup()
         {
+            InitDefaults();
+        }
+
+        private void InitDefaults()
+        {
             Id = Guid.NewGuid().ToString("N");
             Name = "新准星方案组";
             Layers = new List<CrosshairLayer>();
+        }
+
+        [OnDeserializing]
+        private void OnDeserializing(StreamingContext context)
+        {
+            InitDefaults();
+        }
+
+        [OnDeserialized]
+        private void OnDeserialized(StreamingContext context)
+        {
+            if (string.IsNullOrEmpty(Id)) Id = Guid.NewGuid().ToString("N");
+            if (string.IsNullOrEmpty(Name)) Name = "新准星方案组";
+            if (Layers == null) Layers = new List<CrosshairLayer>();
         }
 
         public CrosshairGroup Clone()
@@ -31,9 +50,12 @@ namespace CrosshairMaster.Models
             CrosshairGroup copy = new CrosshairGroup();
             copy.Id = Guid.NewGuid().ToString("N");
             copy.Name = this.Name + " (副本)";
-            foreach (CrosshairLayer layer in this.Layers)
+            if (this.Layers != null)
             {
-                copy.Layers.Add(layer.Clone());
+                foreach (CrosshairLayer layer in this.Layers)
+                {
+                    if (layer != null) copy.Layers.Add(layer.Clone());
+                }
             }
             return copy;
         }
@@ -42,6 +64,8 @@ namespace CrosshairMaster.Models
     [DataContract]
     public class AppConfig
     {
+        public const string AppVersion = "v7.5";
+
         [DataMember]
         public bool OverlayEnabled { get; set; }
 
@@ -51,59 +75,45 @@ namespace CrosshairMaster.Models
         [DataMember]
         public string SelectedLayerId { get; set; }
 
-        // Crosshair Groups / Profiles (替代老旧经典预设，支持组与列表自由拖拽流转)
         [DataMember]
         public List<CrosshairGroup> Groups { get; set; }
 
         [DataMember]
         public string SelectedGroupId { get; set; }
 
-        // Position Lock state
         [DataMember]
         public bool IsPositionLocked { get; set; }
 
-        // Mouse Hold Hiding (⭐ USER REQUEST: 支持按住左键时隐藏和按住右键时隐藏)
-        [DataMember]
-        public bool HideOnLeftMouse { get; set; }
-
-        [DataMember]
-        public bool HideOnRightMouse { get; set; }
-
-        // Screen Resolution & Auto Center Adaptation (⭐ USER REQUEST: 分辨率变动时自动刷新软件)
         [DataMember]
         public bool AutoRefreshOnResolutionChange { get; set; }
 
-        // Multi-monitor Target Monitor Index (0 = Primary, 1 = Secondary, etc.)
         [DataMember]
         public int TargetMonitorIndex { get; set; }
 
-        // Hotkeys
         [DataMember]
-        public int ToggleHotKeyVK { get; set; } // default 0x77 (VK_F8)
+        public int ToggleHotKeyVK { get; set; }
 
         [DataMember]
-        public string ToggleHotKeyName { get; set; } // e.g. "F8"
+        public string ToggleHotKeyName { get; set; }
 
         [DataMember]
         public int ToggleHotKeyMod { get; set; }
 
         [DataMember]
-        public int SettingsHotKeyVK { get; set; } // default 0x79 (VK_F10)
+        public int SettingsHotKeyVK { get; set; }
 
         [DataMember]
-        public string SettingsHotKeyName { get; set; } // e.g. "F10"
+        public string SettingsHotKeyName { get; set; }
 
         [DataMember]
         public int SettingsHotKeyMod { get; set; }
 
-        // Custom Theme & Accent
         [DataMember]
         public string ThemePreset { get; set; }
 
         [DataMember]
         public string ThemeAccentHex { get; set; }
 
-        // Detailed UI Color Customization (⭐ USER REQUEST: 所有每种UI都可以自定义颜色)
         [DataMember]
         public string UiBgColorHex { get; set; }
 
@@ -134,14 +144,12 @@ namespace CrosshairMaster.Models
         [DataMember]
         public string UiSubTextColorHex { get; set; }
 
-        // Custom Preview Background
         [DataMember]
         public string PreviewBackground { get; set; }
 
         [DataMember]
         public string CustomBgImagePath { get; set; }
 
-        // Custom MainWindow Background Wallpaper (⭐ USER REQUEST: 软件界面壁纸背景自定义)
         [DataMember]
         public string WindowBgImagePath { get; set; }
 
@@ -157,7 +165,6 @@ namespace CrosshairMaster.Models
         [DataMember]
         public int PreviewZoom { get; set; }
 
-        // ⭐ USER REQUEST: 三个大界面拖拽调比例记忆
         [DataMember]
         public double ColumnLeftRatio { get; set; }
 
@@ -170,16 +177,46 @@ namespace CrosshairMaster.Models
         [DataMember]
         public bool StartWithWindows { get; set; }
 
+        [DataMember]
+        public bool EnableLegacyLowLevelMouseHook { get; set; }
+
+        [DataMember]
+        public bool RightMouseHideToggleMode { get; set; }
+
+        [DataMember]
+        public bool AutoElevateOnStart { get; set; }
+
+        [DataMember]
+        public List<string> RecentColors { get; set; }
+
+        internal static string ConfigDirectoryOverride = null;
+
+        private static string _lastSaveError = "";
+        public static string LastSaveError
+        {
+            get { return _lastSaveError; }
+            private set { _lastSaveError = value ?? ""; }
+        }
+
+        [DataMember]
+        public List<string> FavoriteColors { get; set; }
+
         public AppConfig()
+        {
+            InitDefaults();
+        }
+
+        private void InitDefaults()
         {
             OverlayEnabled = true;
             Layers = new List<CrosshairLayer>();
+            SelectedLayerId = "";
             Groups = new List<CrosshairGroup>();
+            SelectedGroupId = "";
             IsPositionLocked = false;
-            HideOnLeftMouse = false;
-            HideOnRightMouse = false;
             AutoRefreshOnResolutionChange = true;
-            
+            TargetMonitorIndex = 0;
+
             ToggleHotKeyVK = 0x77; // F8
             ToggleHotKeyName = "F8";
             ToggleHotKeyMod = 0;
@@ -195,7 +232,7 @@ namespace CrosshairMaster.Models
             UiCardColorHex = "#2C2C2E";
             UiHeaderColorHex = "#242426";
             UiBorderColorHex = "#38383A";
-            UiInputBgColorHex = "#1C1C1E";
+            UiInputBgColorHex = "#161618";
             UiInputTextColorHex = "#FFFFFF";
             UiButtonBgColorHex = "#0A84FF";
             UiDangerColorHex = "#FF453A";
@@ -215,17 +252,137 @@ namespace CrosshairMaster.Models
             ColumnRightRatio = 480.0;
 
             StartWithWindows = false;
+            EnableLegacyLowLevelMouseHook = false;
+            RightMouseHideToggleMode = false;
+            AutoElevateOnStart = false;
+            RecentColors = new List<string>();
+            FavoriteColors = new List<string>();
+        }
+
+        [OnDeserializing]
+        private void OnDeserializing(StreamingContext context)
+        {
+            InitDefaults();
+        }
+
+        [OnDeserialized]
+        private void OnDeserialized(StreamingContext context)
+        {
+            Normalize();
+        }
+
+        private static string OrDefault(string value, string fallback)
+        {
+            return string.IsNullOrEmpty(value) ? fallback : value;
+        }
+
+        private static double SanitizeFinite(double value, double fallback, double min, double max)
+        {
+            if (double.IsNaN(value) || double.IsInfinity(value)) return fallback;
+            if (value < min) return min;
+            if (value > max) return max;
+            return value;
+        }
+
+        private void Normalize()
+        {
+            if (Layers == null) Layers = new List<CrosshairLayer>();
+            Layers.RemoveAll(l => l == null);
+            foreach (CrosshairLayer l in Layers) l.Sanitize();
+
+            if (Groups == null) Groups = new List<CrosshairGroup>();
+            Groups.RemoveAll(g => g == null);
+            foreach (CrosshairGroup g in Groups)
+            {
+                if (g.Layers != null)
+                {
+                    g.Layers.RemoveAll(l => l == null);
+                    foreach (CrosshairLayer l in g.Layers) l.Sanitize();
+                }
+            }
+
+            SelectedLayerId = Layers.Count > 0 ? OrDefault(SelectedLayerId, Layers[0].Id) : "";
+            ToggleHotKeyName = OrDefault(ToggleHotKeyName, "F8");
+            SettingsHotKeyName = OrDefault(SettingsHotKeyName, "F10");
+            ThemePreset = OrDefault(ThemePreset, "AppleDark");
+            ThemeAccentHex = OrDefault(ThemeAccentHex, "#0A84FF");
+            UiBgColorHex = OrDefault(UiBgColorHex, "#1C1C1E");
+            UiCardColorHex = OrDefault(UiCardColorHex, "#2C2C2E");
+            UiHeaderColorHex = OrDefault(UiHeaderColorHex, "#242426");
+            UiBorderColorHex = OrDefault(UiBorderColorHex, "#38383A");
+            UiInputBgColorHex = OrDefault(UiInputBgColorHex, "#161618");
+            UiInputTextColorHex = OrDefault(UiInputTextColorHex, "#FFFFFF");
+            UiButtonBgColorHex = OrDefault(UiButtonBgColorHex, "#0A84FF");
+            UiDangerColorHex = OrDefault(UiDangerColorHex, "#FF453A");
+            UiTextColorHex = OrDefault(UiTextColorHex, "#FFFFFF");
+            UiSubTextColorHex = OrDefault(UiSubTextColorHex, "#8E8E93");
+            PreviewBackground = OrDefault(PreviewBackground, "Dark");
+
+            WindowBgOpacity = SanitizeFinite(WindowBgOpacity, 0.35, 0.05, 1.0);
+            if (PreviewZoom <= 0) PreviewZoom = 10;
+            ColumnLeftRatio = SanitizeFinite(ColumnLeftRatio, 290.0, 50.0, 2000.0);
+            ColumnCenterRatio = SanitizeFinite(ColumnCenterRatio, 380.0, 50.0, 2000.0);
+            ColumnRightRatio = SanitizeFinite(ColumnRightRatio, 480.0, 50.0, 2000.0);
+            if (TargetMonitorIndex < 0) TargetMonitorIndex = 0;
+
+            if (RecentColors == null) RecentColors = new List<string>();
+            RecentColors.RemoveAll(c => string.IsNullOrEmpty(c));
+            if (RecentColors.Count > 10) RecentColors.RemoveRange(10, RecentColors.Count - 10);
+
+            if (FavoriteColors == null) FavoriteColors = new List<string>();
+            FavoriteColors.RemoveAll(c => string.IsNullOrEmpty(c));
+            if (FavoriteColors.Count > 16) FavoriteColors.RemoveRange(16, FavoriteColors.Count - 16);
+        }
+
+        private static CrosshairLayer CreateDefaultLayer()
+        {
+            return new CrosshairLayer
+            {
+                Name = "默认十字准星",
+                LineMode = "Both",
+                Length = 10,
+                Thickness = 2,
+                Gap = 4,
+                ColorHex = "#00FF00",
+                ShowOutline = true,
+                OutlineThickness = 1,
+                ShowDot = false
+            };
+        }
+
+        private static string ResolveConfigFolder(bool createIfMissing)
+        {
+            string folder = !string.IsNullOrEmpty(ConfigDirectoryOverride)
+                ? ConfigDirectoryOverride
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ScreenCrosshair");
+            if (createIfMissing && !Directory.Exists(folder))
+            {
+                Directory.CreateDirectory(folder);
+            }
+            return folder;
+        }
+
+        public static void ReadHotKeyNamesOrDefault(out string settingsKeyName, out string toggleKeyName)
+        {
+            settingsKeyName = "F10";
+            toggleKeyName = "F8";
+            try
+            {
+                string path = Path.Combine(ResolveConfigFolder(false), "config.json");
+                if (File.Exists(path))
+                {
+                    string raw = File.ReadAllText(path);
+                    AppConfig cfg = FromJson(raw);
+                    settingsKeyName = OrDefault(cfg.SettingsHotKeyName, "F10");
+                    toggleKeyName = OrDefault(cfg.ToggleHotKeyName, "F8");
+                }
+            }
+            catch { }
         }
 
         public static string GetConfigPath()
         {
-            string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-            string folder = Path.Combine(appData, "ScreenCrosshair");
-            if (!Directory.Exists(folder))
-            {
-                Directory.CreateDirectory(folder);
-            }
-            return Path.Combine(folder, "config.json");
+            return Path.Combine(ResolveConfigFolder(true), "config.json");
         }
 
         public static AppConfig FromJson(string json)
@@ -243,62 +400,7 @@ namespace CrosshairMaster.Models
                 {
                     throw new InvalidOperationException("无法解析 JSON 配置结构。");
                 }
-
-                if (cfg.Layers == null) cfg.Layers = new List<CrosshairLayer>();
-                if (cfg.Groups == null) cfg.Groups = new List<CrosshairGroup>();
-
-                if (cfg.Layers.Count == 0)
-                {
-                    CrosshairLayer defLayer = new CrosshairLayer
-                    {
-                        Name = "默认十字准星",
-                        LineMode = "Both",
-                        Length = 10,
-                        Thickness = 2,
-                        Gap = 4,
-                        ColorHex = "#00FF00",
-                        ShowOutline = true,
-                        OutlineThickness = 1
-                    };
-                    cfg.Layers.Add(defLayer);
-                }
-
-                if (string.IsNullOrEmpty(cfg.SelectedLayerId))
-                {
-                    cfg.SelectedLayerId = cfg.Layers[0].Id;
-                }
-
-                if (string.IsNullOrEmpty(cfg.ToggleHotKeyName)) cfg.ToggleHotKeyName = "F8";
-                if (string.IsNullOrEmpty(cfg.SettingsHotKeyName)) cfg.SettingsHotKeyName = "F10";
-                if (string.IsNullOrEmpty(cfg.ThemePreset) || cfg.ThemePreset == "CyberNeon") cfg.ThemePreset = "AppleDark";
-                if (string.IsNullOrEmpty(cfg.ThemeAccentHex) || cfg.ThemeAccentHex == "#00E5FF") cfg.ThemeAccentHex = "#0A84FF";
-
-                if (string.IsNullOrEmpty(cfg.UiBgColorHex)) cfg.UiBgColorHex = "#1C1C1E";
-                if (string.IsNullOrEmpty(cfg.UiCardColorHex)) cfg.UiCardColorHex = "#2C2C2E";
-                if (string.IsNullOrEmpty(cfg.UiHeaderColorHex)) cfg.UiHeaderColorHex = "#242426";
-                if (string.IsNullOrEmpty(cfg.UiBorderColorHex) || cfg.UiBorderColorHex == "#3A3A3E") cfg.UiBorderColorHex = "#38383A";
-                if (string.IsNullOrEmpty(cfg.UiInputBgColorHex) || cfg.UiInputBgColorHex == "#161618") cfg.UiInputBgColorHex = "#1C1C1E";
-                if (string.IsNullOrEmpty(cfg.UiInputTextColorHex)) cfg.UiInputTextColorHex = "#FFFFFF";
-                if (string.IsNullOrEmpty(cfg.UiButtonBgColorHex)) cfg.UiButtonBgColorHex = "#0A84FF";
-                if (string.IsNullOrEmpty(cfg.UiDangerColorHex)) cfg.UiDangerColorHex = "#FF453A";
-                if (string.IsNullOrEmpty(cfg.UiTextColorHex)) cfg.UiTextColorHex = "#FFFFFF";
-                if (string.IsNullOrEmpty(cfg.UiSubTextColorHex) || cfg.UiSubTextColorHex == "#A0A0B0") cfg.UiSubTextColorHex = "#8E8E93";
-
-                if (string.IsNullOrEmpty(cfg.PreviewBackground)) cfg.PreviewBackground = "Dark";
-                if (cfg.PreviewZoom <= 0) cfg.PreviewZoom = 10;
-                if (cfg.ColumnLeftRatio <= 50) cfg.ColumnLeftRatio = 290.0;
-                if (cfg.ColumnCenterRatio <= 50) cfg.ColumnCenterRatio = 380.0;
-                if (cfg.ColumnRightRatio <= 50) cfg.ColumnRightRatio = 480.0;
-
-                if (!System.Text.RegularExpressions.Regex.IsMatch(json, "\"PreviewOnlySelected\"\\s*:"))
-                {
-                    cfg.PreviewOnlySelected = true;
-                }
-                if (!System.Text.RegularExpressions.Regex.IsMatch(json, "\"AutoRefreshOnResolutionChange\"\\s*:"))
-                {
-                    cfg.AutoRefreshOnResolutionChange = true;
-                }
-
+                cfg.Normalize();
                 return cfg;
             }
         }
@@ -317,7 +419,7 @@ namespace CrosshairMaster.Models
                     if (!string.IsNullOrEmpty(rawJson) && !string.IsNullOrEmpty(rawJson.Trim()))
                     {
                         AppConfig cfg = FromJson(rawJson);
-                        if (cfg != null && cfg.Layers != null && cfg.Layers.Count > 0)
+                        if (cfg != null && cfg.Layers != null)
                         {
                             return cfg;
                         }
@@ -335,7 +437,7 @@ namespace CrosshairMaster.Models
                     if (!string.IsNullOrEmpty(bakJson) && !string.IsNullOrEmpty(bakJson.Trim()))
                     {
                         AppConfig cfg = FromJson(bakJson);
-                        if (cfg != null && cfg.Layers != null && cfg.Layers.Count > 0)
+                        if (cfg != null && cfg.Layers != null)
                         {
                             cfg.Save();
                             return cfg;
@@ -345,14 +447,24 @@ namespace CrosshairMaster.Models
                 catch { }
             }
 
-            // 3. Fallback to default config without destroying broken original file
+            // 3. Fallback to default config without tainting .bak with corrupted primary file
+            string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
             if (File.Exists(path))
             {
+                string corruptedPrimary = path + ".corrupted." + stamp;
                 try
                 {
-                    File.Copy(path, path + ".corrupted." + DateTime.Now.ToString("yyyyMMdd_HHmmss"), true);
+                    if (File.Exists(corruptedPrimary)) File.Delete(corruptedPrimary);
+                    File.Move(path, corruptedPrimary);
                 }
-                catch { }
+                catch
+                {
+                    try { File.Copy(path, corruptedPrimary, true); File.Delete(path); } catch { }
+                }
+            }
+            if (File.Exists(bakPath))
+            {
+                try { File.Delete(bakPath); } catch { }
             }
 
             AppConfig defaultCfg = CreateDefaultConfig();
@@ -362,10 +474,11 @@ namespace CrosshairMaster.Models
 
         public void Save()
         {
+            string tempPath = null;
             try
             {
                 string path = GetConfigPath();
-                string tempPath = path + ".tmp";
+                tempPath = path + ".tmp";
                 string bakPath = path + ".bak";
 
                 DataContractJsonSerializer serializer = new DataContractJsonSerializer(typeof(AppConfig));
@@ -377,22 +490,23 @@ namespace CrosshairMaster.Models
 
                     if (File.Exists(path))
                     {
-                        try { File.Copy(path, bakPath, true); } catch { }
+                        File.Replace(tempPath, path, bakPath, true);
                     }
-
-                    File.Copy(tempPath, path, true);
+                    else
+                    {
+                        File.Move(tempPath, path);
+                    }
+                }
+                LastSaveError = "";
+            }
+            catch (Exception ex)
+            {
+                LastSaveError = ex.Message;
+                if (!string.IsNullOrEmpty(tempPath) && File.Exists(tempPath))
+                {
                     try { File.Delete(tempPath); } catch { }
                 }
             }
-            catch
-            {
-            }
-        }
-
-        // ⭐ USER REQUEST: 自定义准星方案组都全部清空
-        public static List<CrosshairGroup> CreateDefaultGroups()
-        {
-            return new List<CrosshairGroup>();
         }
 
         public static AppConfig CreateDefaultConfig()
@@ -401,19 +515,7 @@ namespace CrosshairMaster.Models
             config.Groups = new List<CrosshairGroup>();
             config.SelectedGroupId = "";
 
-            // 默认提供一个干净基础十字准星
-            CrosshairLayer defaultCrosshair = new CrosshairLayer
-            {
-                Name = "默认十字准星",
-                LineMode = "Both",
-                Length = 10,
-                Thickness = 2,
-                Gap = 4,
-                ColorHex = "#00FF00",
-                ShowOutline = true,
-                OutlineThickness = 1,
-                ShowDot = false
-            };
+            CrosshairLayer defaultCrosshair = CreateDefaultLayer();
             config.Layers.Add(defaultCrosshair);
             config.SelectedLayerId = defaultCrosshair.Id;
             return config;

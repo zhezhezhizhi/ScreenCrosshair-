@@ -3,13 +3,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
-using System.Windows.Threading;
 using Microsoft.Win32;
 using CrosshairMaster.Models;
 using CrosshairMaster.Utils;
@@ -18,62 +15,151 @@ namespace CrosshairMaster.Views
 {
     public partial class MainWindow : Window
     {
-        // ======================= Layer Inspector & Line Mode Fix =======================
-        private void OnLineModeChanged(object sender, SelectionChangedEventArgs e)
+        private static int GetModeIndex(string mode)
         {
-            if (!_isUpdatingUi && _selectedLayer != null)
+            for (int i = 0; i < LineModes.Length; i++)
             {
-                switch (_cboMode.SelectedIndex)
-                {
-                    case 0: _selectedLayer.LineMode = "SolidHorizontal"; break; // ⭐ 贯通实心横线 (无中缝)
-                    case 1: _selectedLayer.LineMode = "SolidVertical"; break;   // ⭐ 贯通实心竖线 (无中缝)
-                    case 2: _selectedLayer.LineMode = "SolidCross"; break;      // ⭐ 贯通实心十字 (无中缝)
-                    case 3: _selectedLayer.LineMode = "Both"; break;
-                    case 4: _selectedLayer.LineMode = "HorizontalOnly"; break;
-                    case 5: _selectedLayer.LineMode = "VerticalOnly"; break;
-                    case 6: _selectedLayer.LineMode = "XCross"; break;          // ⭐ 斜十字
-                    case 7: _selectedLayer.LineMode = "Chevron"; break;         // ⭐ 三角箭标
-                    case 8: _selectedLayer.LineMode = "TShape"; break;
-                    case 9: 
-                        _selectedLayer.LineMode = "DotOnly";
-                        _selectedLayer.ShowDot = true;
-                        if (_selectedLayer.DotSize <= 0) _selectedLayer.DotSize = 2;
-                        break;
-                    case 10: 
-                        _selectedLayer.LineMode = "CircleOnly";
-                        _selectedLayer.ShowCircle = true;
-                        if (_selectedLayer.CircleRadius <= 0) _selectedLayer.CircleRadius = 20;
-                        if (_selectedLayer.CircleThickness <= 0) _selectedLayer.CircleThickness = 2;
-                        break;
-                    case 11: _selectedLayer.LineMode = "Brackets"; break;
-                    case 12: _selectedLayer.LineMode = "CustomImage"; break;     // ⭐ 自定义图片准星
-                }
-                LoadSelectedLayerIntoInspector();
-                RefreshLayerList();
-                UpdateAllViews();
+                if (LineModes[i].Key == mode) return i;
             }
+            return 0;
         }
 
         private string GetModeDisplay(string mode)
         {
-            if (mode == "SolidHorizontal") return "贯通横线";
-            if (mode == "SolidVertical") return "贯通竖线";
-            if (mode == "SolidCross") return "贯通十字";
-            if (mode == "HorizontalOnly") return "仅水平线";
-            if (mode == "VerticalOnly") return "仅垂直线";
-            if (mode == "XCross") return "斜十字";
-            if (mode == "Chevron") return "三角箭标";
-            if (mode == "TShape") return "T型";
-            if (mode == "DotOnly") return "中心点";
-            if (mode == "CircleOnly") return "圆圈";
-            if (mode == "Brackets") return "方框";
-            if (mode == "CustomImage") return "自定义图片";
-            return "标准十字";
+            for (int i = 0; i < LineModes.Length; i++)
+            {
+                if (LineModes[i].Key == mode) return LineModes[i].ShortLabel;
+            }
+            if (mode == "SolidCross") return "实心十字";
+            if (mode == "SolidHorizontal") return "实心横线";
+            if (mode == "SolidVertical") return "实心竖线";
+            return "十字";
+        }
+
+        private void OnLineModeChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (!_isUpdatingUi && _selectedLayer != null && _cboMode.SelectedIndex >= 0 && _cboMode.SelectedIndex < LineModes.Length)
+            {
+                string prevMode = _selectedLayer.LineMode;
+                string newMode = LineModes[_cboMode.SelectedIndex].Key;
+                _selectedLayer.LineMode = newMode;
+
+                // Chevron tip aims cleanly at screen center (Gap = 0) when newly selected
+                if (newMode == "Chevron" && prevMode != "Chevron")
+                {
+                    _selectedLayer.Gap = 0.0;
+                }
+
+                if (newMode == "DotOnly")
+                {
+                    _selectedLayer.ShowDot = true;
+                    if (_selectedLayer.DotSize <= 0) _selectedLayer.DotSize = 2;
+                }
+                else if (prevMode == "DotOnly")
+                {
+                    _selectedLayer.ShowDot = false;
+                }
+
+                if (newMode == "CircleOnly")
+                {
+                    _selectedLayer.ShowCircle = true;
+                    if (_selectedLayer.CircleRadius <= 0) _selectedLayer.CircleRadius = 20;
+                    if (_selectedLayer.CircleThickness <= 0) _selectedLayer.CircleThickness = 2;
+                }
+                else if (prevMode == "CircleOnly")
+                {
+                    _selectedLayer.ShowCircle = false;
+                }
+
+                LoadSelectedLayerIntoInspector();
+                RefreshLayerList();
+                UpdateAllViews();
+                ScheduleSave();
+            }
+        }
+
+        public void AddQuickLayer(string modeKey, string baseName)
+        {
+            CrosshairLayer layer = new CrosshairLayer
+            {
+                Name = baseName,
+                LineMode = modeKey,
+                Gap = (modeKey == "Chevron") ? 0.0 : 5.0
+            };
+            if (modeKey == "DotOnly")
+            {
+                layer.ShowDot = true;
+                layer.DotSize = 3;
+            }
+            else if (modeKey == "CircleOnly")
+            {
+                layer.ShowCircle = true;
+            }
+            else if (modeKey == "Heart")
+            {
+                layer.ColorHex = "#FF80AB";
+                layer.Length = 14;
+                layer.Thickness = 2;
+            }
+            else if (modeKey == "Sakura")
+            {
+                layer.ColorHex = "#FFB6C1";
+                layer.Length = 16;
+                layer.Thickness = 2;
+            }
+            else if (modeKey == "Square" || modeKey == "Triangle")
+            {
+                layer.Length = 14;
+                layer.Thickness = 2;
+            }
+
+            _config.Layers.Add(layer);
+            _selectedLayer = layer;
+            _config.SelectedLayerId = layer.Id;
+            _animateSelectedRowId = layer.Id;
+            _animateInspectorReveal = true;
+
+            RefreshLayerList();
+            LoadSelectedLayerIntoInspector();
+            UpdateAllViews();
+            FlushSave();
+        }
+
+        public void ClearAllLayers()
+        {
+            if (_config.Layers.Count == 0) return;
+            _config.Layers.Clear();
+            _selectedLayer = null;
+            _config.SelectedLayerId = "";
+            RefreshLayerList();
+            LoadSelectedLayerIntoInspector();
+            UpdateAllViews();
+            FlushSave();
         }
 
         public void RefreshLayerList()
         {
+            if (_layerListPanel == null) return;
             _layerListPanel.Children.Clear();
+            _layerNameLabels.Clear();
+
+            if (_config.Layers.Count == 0)
+            {
+                Border emptyCard = CreateCardBorder();
+                emptyCard.Padding = new Thickness(12);
+                emptyCard.Margin = new Thickness(0, 4, 0, 4);
+                StackPanel emptyStack = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
+                TextBlock emptyTxt = CreateThemedSubText("暂无图层，点击「+ 新建」或快速创建：", 10.5);
+                emptyTxt.TextAlignment = TextAlignment.Center;
+                emptyTxt.TextWrapping = TextWrapping.Wrap;
+                emptyTxt.Margin = new Thickness(0, 0, 0, 8);
+                emptyStack.Children.Add(emptyTxt);
+
+                emptyStack.Children.Add(BuildQuickCreateWrapPanel(true));
+                emptyCard.Child = emptyStack;
+                _layerListPanel.Children.Add(emptyCard);
+                return;
+            }
 
             for (int i = 0; i < _config.Layers.Count; i++)
             {
@@ -82,14 +168,14 @@ namespace CrosshairMaster.Views
 
                 Border itemBorder = new Border
                 {
-                    Background = isSelected ? new SolidColorBrush(Color.FromArgb(50, 10, 132, 255)) : new SolidColorBrush(Color.FromRgb(36, 36, 40)),
-                    BorderBrush = isSelected ? _themeAccentBrush : _themeBorderBrush,
                     BorderThickness = new Thickness(isSelected ? 1.5 : 1),
                     CornerRadius = new CornerRadius(10),
                     Padding = new Thickness(8, 6, 8, 6),
                     Margin = new Thickness(0, 0, 0, 5),
                     Cursor = Cursors.Hand
                 };
+                itemBorder.SetResourceReference(Border.BackgroundProperty, isSelected ? "ThemeSelectedLayerBgBrush" : "ThemeHeaderBrush");
+                itemBorder.SetResourceReference(Border.BorderBrushProperty, isSelected ? "ThemeAccentBrush" : "ThemeBorderBrush");
 
                 Grid rowGrid = new Grid();
                 rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -102,8 +188,8 @@ namespace CrosshairMaster.Views
                     VerticalAlignment = VerticalAlignment.Center,
                     Margin = new Thickness(0, 0, 6, 0)
                 };
-                chkEnable.Checked += (s, e) => { layer.Enabled = true; UpdateAllViews(); };
-                chkEnable.Unchecked += (s, e) => { layer.Enabled = false; UpdateAllViews(); };
+                chkEnable.Checked += (s, e) => { layer.Enabled = true; UpdateAllViews(); ScheduleSave(); };
+                chkEnable.Unchecked += (s, e) => { layer.Enabled = false; UpdateAllViews(); ScheduleSave(); };
                 Grid.SetColumn(chkEnable, 0);
 
                 StackPanel infoPanel = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -111,17 +197,21 @@ namespace CrosshairMaster.Views
                 {
                     Text = layer.Name,
                     FontWeight = FontWeights.Bold,
-                    Foreground = isSelected ? _themeAccentBrush : Brushes.White,
-                    FontSize = 11.5
+                    FontSize = 11.5,
+                    TextTrimming = TextTrimming.CharacterEllipsis
                 };
+                nameText.SetResourceReference(TextBlock.ForegroundProperty, isSelected ? "ThemeAccentBrush" : "ThemeTextBrush");
+                if (!string.IsNullOrEmpty(layer.Id)) _layerNameLabels[layer.Id] = nameText;
 
-                TextBlock modeText = new TextBlock
-                {
-                    Text = string.Format("[{0}]", GetModeDisplay(layer.LineMode)),
-                    Foreground = new SolidColorBrush(Color.FromRgb(160, 160, 175)),
-                    FontSize = 10,
-                    Margin = new Thickness(0, 1, 0, 0)
-                };
+                string modeInfo = string.Format("[{0}{1}{2}{3}{4}]",
+                    GetModeDisplay(layer.LineMode),
+                    layer.HideOnLeftMouse ? " · 左隐" : "",
+                    layer.HideOnRightMouse ? " · 右隐" : "",
+                    layer.HideOnXButton1 ? " · 侧1隐" : "",
+                    layer.HideOnXButton2 ? " · 侧2隐" : "");
+                TextBlock modeText = CreateThemedSubText(modeInfo, 10);
+                modeText.TextTrimming = TextTrimming.CharacterEllipsis;
+                modeText.Margin = new Thickness(0, 1, 0, 0);
                 infoPanel.Children.Add(nameText);
                 infoPanel.Children.Add(modeText);
                 Grid.SetColumn(infoPanel, 1);
@@ -129,61 +219,68 @@ namespace CrosshairMaster.Views
                 StackPanel actionPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
                 int currentIndex = i;
 
-                Button btnSaveToGroup = CreateMiniButton("存入方案", "保存到当前方案", NeutralBtnColor);
-                btnSaveToGroup.Width = 52;
+                Button btnSaveToGroup = CreateMiniButton("存方案", "保存到当前方案", false);
+                btnSaveToGroup.Width = 46;
                 btnSaveToGroup.Click += (s, e) =>
                 {
                     if (_selectedGroup == null)
                     {
-                        CreateNewGroup();
+                        CrosshairGroup autoGrp = new CrosshairGroup
+                        {
+                            Name = string.Format("方案 {0}", _config.Groups.Count + 1)
+                        };
+                        _config.Groups.Add(autoGrp);
+                        _selectedGroup = autoGrp;
+                        _config.SelectedGroupId = autoGrp.Id;
+                        RefreshGroupList();
                     }
                     if (_selectedGroup != null)
                     {
-                        string customName = Microsoft.VisualBasic.Interaction.InputBox(
-                            string.Format("请输入准星在方案「{0}」中的名称:", _selectedGroup.Name),
+                        string customName = PromptInputDialog(
                             "保存至方案",
+                            string.Format("请输入准星在方案「{0}」中的名称:", _selectedGroup.Name),
                             layer.Name);
-                        if (string.IsNullOrEmpty(customName) || string.IsNullOrEmpty(customName.Trim()))
-                        {
-                            return;
-                        }
+                        if (string.IsNullOrEmpty(customName) || string.IsNullOrEmpty(customName.Trim())) return;
 
                         CrosshairLayer savedLayer = layer.Clone();
                         savedLayer.Name = customName.Trim();
                         _selectedGroup.Layers.Add(savedLayer);
                         RefreshGroupList();
-                        _config.Save();
-                        MessageBox.Show(string.Format("已保存至方案「{0}」", _selectedGroup.Name), "ScreenCrosshair v7.3", MessageBoxButton.OK, MessageBoxImage.Information);
+                        FlushSave();
+                        MessageBox.Show(string.Format("已保存至方案「{0}」", _selectedGroup.Name), "ScreenCrosshair " + AppConfig.AppVersion, MessageBoxButton.OK, MessageBoxImage.Information);
                     }
                 };
 
-                Button btnClone = CreateMiniButton("⎘", "复制图层", NeutralBtnColor);
+                Button btnClone = CreateMiniButton("复制", "复制图层", false);
+                btnClone.Width = 34;
                 btnClone.Click += (s, e) =>
                 {
                     CrosshairLayer cloned = layer.Clone();
                     _config.Layers.Insert(currentIndex + 1, cloned);
                     _selectedLayer = cloned;
+                    _config.SelectedLayerId = cloned.Id;
+                    _animateSelectedRowId = cloned.Id;
+                    _animateInspectorReveal = true;
                     RefreshLayerList();
                     LoadSelectedLayerIntoInspector();
                     UpdateAllViews();
+                    FlushSave();
                 };
 
-                Button btnDelete = CreateMiniButton("✕", "删除图层", DangerBtnColor);
+                Button btnDelete = CreateMiniButton("✕", "删除图层", true);
                 btnDelete.Click += (s, e) =>
                 {
-                    if (_config.Layers.Count <= 1)
-                    {
-                        MessageBox.Show("屏幕上至少保留一个图层！", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
-                        return;
-                    }
                     _config.Layers.Remove(layer);
                     if (_selectedLayer == layer)
                     {
-                        _selectedLayer = _config.Layers[0];
+                        _selectedLayer = _config.Layers.Count > 0 ? _config.Layers[0] : null;
+                        _animateInspectorReveal = true;
                     }
+                    _config.SelectedLayerId = _selectedLayer != null ? _selectedLayer.Id : "";
                     RefreshLayerList();
                     LoadSelectedLayerIntoInspector();
                     UpdateAllViews();
+                    FlushSave();
                 };
 
                 actionPanel.Children.Add(btnSaveToGroup);
@@ -197,127 +294,213 @@ namespace CrosshairMaster.Views
                 itemBorder.Child = rowGrid;
 
                 CrosshairLayer targetLayer = layer;
-                itemBorder.MouseDown += (s, e) =>
+                itemBorder.MouseLeftButtonDown += (s, e) =>
                 {
                     _selectedLayer = targetLayer;
                     _config.SelectedLayerId = targetLayer.Id;
+                    _animateSelectedRowId = targetLayer.Id;
+                    _animateInspectorReveal = true;
                     RefreshLayerList();
                     LoadSelectedLayerIntoInspector();
                     UpdatePreview();
+                    ScheduleSave();
                 };
 
                 _layerListPanel.Children.Add(itemBorder);
+                if (isSelected && !string.IsNullOrEmpty(_animateSelectedRowId) && layer.Id == _animateSelectedRowId)
+                {
+                    AnimateEntrance(itemBorder, -8.0, 0.0, 0.98, 170, 0, 0.45);
+                }
+            }
+            _animateSelectedRowId = null;
+        }
+
+        private void UpdateInspectorSectionVisibility(string mode)
+        {
+            bool isCustom = (mode == "CustomImage");
+            bool isDotOnly = (mode == "DotOnly");
+            bool isCircleOnly = (mode == "CircleOnly");
+            bool isShape = (mode == "Square" || mode == "Triangle" || mode == "Heart" || mode == "Sakura");
+            bool isChevron = (mode == "Chevron");
+            bool isSolidLegacy = (mode == "SolidHorizontal" || mode == "SolidVertical" || mode == "SolidCross");
+            bool showLineDim = !isCustom && !isDotOnly && !isCircleOnly;
+
+            if (_customImageBox != null) _customImageBox.Visibility = isCustom ? Visibility.Visible : Visibility.Collapsed;
+            if (_lineDimSection != null) _lineDimSection.Visibility = showLineDim ? Visibility.Visible : Visibility.Collapsed;
+            if (_rowLineGap != null) _rowLineGap.Visibility = (showLineDim && !isShape && !isSolidLegacy) ? Visibility.Visible : Visibility.Collapsed;
+            if (_rotationSection != null) _rotationSection.Visibility = showLineDim ? Visibility.Visible : Visibility.Collapsed;
+            if (_lineColorSection != null) _lineColorSection.Visibility = showLineDim ? Visibility.Visible : Visibility.Collapsed;
+            if (_outlineSection != null) _outlineSection.Visibility = isCustom ? Visibility.Collapsed : Visibility.Visible;
+
+            if (_lblLengthTitle != null)
+            {
+                if (isShape) _lblLengthTitle.Text = "图形大小 (px):";
+                else if (isChevron) _lblLengthTitle.Text = "箭头大小 (px):";
+                else _lblLengthTitle.Text = "线条长度 (px):";
+            }
+            if (_lblThickTitle != null)
+            {
+                _lblThickTitle.Text = isShape ? "线框粗细 (px):" : "线条粗细 (px):";
+            }
+            if (_lblLineColorTitle != null)
+            {
+                _lblLineColorTitle.Text = isShape ? "主体颜色" : "线条颜色";
+            }
+
+            if (_dotSection != null) _dotSection.Visibility = isCustom ? Visibility.Collapsed : Visibility.Visible;
+            if (_chkDot != null) _chkDot.Visibility = isDotOnly ? Visibility.Collapsed : Visibility.Visible;
+            // In DotOnly mode, outline is already toggled cleanly via the single _chkOutline checkbox above
+            if (_chkDotOutline != null) _chkDotOutline.Visibility = isDotOnly ? Visibility.Collapsed : Visibility.Visible;
+            if (_dotDetailsPanel != null && _selectedLayer != null)
+            {
+                bool dotVisible = isDotOnly || _selectedLayer.ShowDot;
+                _dotDetailsPanel.Visibility = (!isCustom && dotVisible) ? Visibility.Visible : Visibility.Collapsed;
+            }
+
+            if (_circleSection != null) _circleSection.Visibility = isCustom ? Visibility.Collapsed : Visibility.Visible;
+            if (_circleSection != null && _chkCircle != null) _chkCircle.Visibility = isCircleOnly ? Visibility.Collapsed : Visibility.Visible;
+            // In CircleOnly mode, outline is already toggled cleanly via the single _chkOutline checkbox above
+            if (_chkCircleOutline != null) _chkCircleOutline.Visibility = isCircleOnly ? Visibility.Collapsed : Visibility.Visible;
+            if (_circleDetailsPanel != null && _selectedLayer != null)
+            {
+                bool circleVisible = isCircleOnly || _selectedLayer.ShowCircle;
+                _circleDetailsPanel.Visibility = (!isCustom && circleVisible) ? Visibility.Visible : Visibility.Collapsed;
             }
         }
 
         private void LoadSelectedLayerIntoInspector()
         {
-            if (_selectedLayer == null) return;
-            _isUpdatingUi = true;
+            bool shouldAnimate = _animateInspectorReveal;
+            _animateInspectorReveal = false;
 
-            _txtName.Text = _selectedLayer.Name ?? "";
-
-            string m = _selectedLayer.LineMode ?? "Both";
-            if (m == "SolidHorizontal") _cboMode.SelectedIndex = 0;
-            else if (m == "SolidVertical") _cboMode.SelectedIndex = 1;
-            else if (m == "SolidCross") _cboMode.SelectedIndex = 2;
-            else if (m == "Both") _cboMode.SelectedIndex = 3;
-            else if (m == "HorizontalOnly") _cboMode.SelectedIndex = 4;
-            else if (m == "VerticalOnly") _cboMode.SelectedIndex = 5;
-            else if (m == "XCross") _cboMode.SelectedIndex = 6;
-            else if (m == "Chevron") _cboMode.SelectedIndex = 7;
-            else if (m == "TShape") _cboMode.SelectedIndex = 8;
-            else if (m == "DotOnly") _cboMode.SelectedIndex = 9;
-            else if (m == "CircleOnly") _cboMode.SelectedIndex = 10;
-            else if (m == "Brackets") _cboMode.SelectedIndex = 11;
-            else if (m == "CustomImage") _cboMode.SelectedIndex = 12;
-            else _cboMode.SelectedIndex = 3;
-
-            // Custom Image Panel toggle
-            if (m == "CustomImage" && _customImageBox != null)
+            if (_selectedLayer == null)
             {
-                _customImageBox.Visibility = Visibility.Visible;
-                _txtCustomImagePath.Text = !string.IsNullOrEmpty(_selectedLayer.CustomImagePath) ? _selectedLayer.CustomImagePath : "(未选择图片)";
-                if (_chkLockAspectRatio != null)
+                if (_btnScreenDrag != null) _btnScreenDrag.IsEnabled = false;
+                if (_inspScroll != null) _inspScroll.Visibility = Visibility.Collapsed;
+                if (_inspectorEmptyPanel != null)
                 {
-                    _chkLockAspectRatio.IsChecked = _selectedLayer.LockAspectRatio;
+                    _inspectorEmptyPanel.Visibility = Visibility.Visible;
+                    if (shouldAnimate) AnimateEntrance(_inspectorEmptyPanel, 0.0, 10.0, 0.97, 190, 0, 0.25);
                 }
-                _sliderImageW.Value = _selectedLayer.ImageWidth > 0 ? _selectedLayer.ImageWidth : 32;
-                _txtImageWVal.Text = _sliderImageW.Value.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
-                _sliderImageH.Value = _selectedLayer.ImageHeight > 0 ? _selectedLayer.ImageHeight : 32;
-                _txtImageHVal.Text = _sliderImageH.Value.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
-                _sliderImageRot.Value = _selectedLayer.ImageRotation;
-                _txtImageRotVal.Text = _sliderImageRot.Value.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
-            }
-            else if (_customImageBox != null)
-            {
-                _customImageBox.Visibility = Visibility.Collapsed;
+                return;
             }
 
-            _sliderLength.Value = _selectedLayer.Length;
-            _txtLengthVal.Text = _selectedLayer.Length.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
+            if (_btnScreenDrag != null) _btnScreenDrag.IsEnabled = true;
 
-            _sliderThickness.Value = _selectedLayer.Thickness;
-            _txtThicknessVal.Text = _selectedLayer.Thickness.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
-
-            _sliderGap.Value = _selectedLayer.Gap;
-            _txtGapVal.Text = _selectedLayer.Gap.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
-
-            if (_sliderRotation != null)
+            if (_inspScroll != null)
             {
-                _sliderRotation.Value = _selectedLayer.Rotation;
-                _txtRotationVal.Text = _selectedLayer.Rotation.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
+                _inspScroll.Visibility = Visibility.Visible;
+                if (shouldAnimate) AnimateEntrance(_inspScroll, 0.0, 8.0, 1.0, 160, 0, 0.55);
             }
+            if (_inspectorEmptyPanel != null) _inspectorEmptyPanel.Visibility = Visibility.Collapsed;
 
-            _sliderAlpha.Value = _selectedLayer.Alpha * 100.0;
-            _txtAlphaVal.Text = (_selectedLayer.Alpha * 100.0).ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
-
-            _txtColorHex.Text = _selectedLayer.ColorHex ?? "#00FF00";
-
-            _chkOutline.IsChecked = _selectedLayer.ShowOutline;
-            _sliderOutline.Value = _selectedLayer.OutlineThickness;
-            _txtOutlineVal.Text = _selectedLayer.OutlineThickness.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
-
-            _chkDot.IsChecked = _selectedLayer.ShowDot || (_selectedLayer.LineMode == "DotOnly");
-            _cboDotShape.SelectedIndex = (_selectedLayer.DotShape == "Circle" ? 1 : 0);
-            _sliderDotSize.Value = _selectedLayer.DotSize;
-            _txtDotSizeVal.Text = _selectedLayer.DotSize.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
-            _txtDotColor.Text = _selectedLayer.DotColorHex ?? "#FF0000";
-            _chkDotOutline.IsChecked = _selectedLayer.DotOutline;
-
-            _chkCircle.IsChecked = _selectedLayer.ShowCircle || (_selectedLayer.LineMode == "CircleOnly");
-            _sliderCircleRadius.Value = _selectedLayer.CircleRadius > 0 ? _selectedLayer.CircleRadius : 20;
-            _txtCircleRadiusVal.Text = _sliderCircleRadius.Value.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
-            _sliderCircleThick.Value = _selectedLayer.CircleThickness > 0 ? _selectedLayer.CircleThickness : 2;
-            _txtCircleThickVal.Text = _sliderCircleThick.Value.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
-            _txtCircleColor.Text = _selectedLayer.CircleColorHex ?? "#00FF00";
-
-            if (_chkLayerHideOnLeftMouse != null)
+            _isUpdatingUi = true;
+            try
             {
-                _chkLayerHideOnLeftMouse.IsChecked = _selectedLayer.HideOnLeftMouse;
+                _txtName.Text = _selectedLayer.Name ?? "";
+
+                string m = _selectedLayer.LineMode ?? "Both";
+                while (_cboMode.Items.Count > LineModes.Length)
+                {
+                    _cboMode.Items.RemoveAt(_cboMode.Items.Count - 1);
+                }
+                if (m == "SolidCross" || m == "SolidHorizontal" || m == "SolidVertical")
+                {
+                    _cboMode.Items.Add(GetModeDisplay(m) + " (旧版)");
+                    _cboMode.SelectedIndex = LineModes.Length;
+                }
+                else
+                {
+                    _cboMode.SelectedIndex = GetModeIndex(m);
+                }
+
+                if (m == "CustomImage" && _customImageBox != null)
+                {
+                    _txtCustomImagePath.Text = !string.IsNullOrEmpty(_selectedLayer.CustomImagePath) ? _selectedLayer.CustomImagePath : "(未选择图片)";
+                    if (_chkLockAspectRatio != null) _chkLockAspectRatio.IsChecked = _selectedLayer.LockAspectRatio;
+                    SetSliderRangeAndValue(_sliderImageW, _txtImageWVal, 4, 500, _selectedLayer.ImageWidth > 0 ? _selectedLayer.ImageWidth : 32);
+                    SetSliderRangeAndValue(_sliderImageH, _txtImageHVal, 4, 500, _selectedLayer.ImageHeight > 0 ? _selectedLayer.ImageHeight : 32);
+                    SetSliderRangeAndValue(_sliderImageRot, _txtImageRotVal, 0, 360, _selectedLayer.ImageRotation);
+                }
+
+                SetSliderRangeAndValue(_sliderLength, _txtLengthVal, 0, 500, _selectedLayer.Length);
+                SetSliderRangeAndValue(_sliderThickness, _txtThicknessVal, 0.1, 60, _selectedLayer.Thickness);
+                SetSliderRangeAndValue(_sliderGap, _txtGapVal, -50, 300, _selectedLayer.Gap);
+
+                if (_sliderRotation != null)
+                {
+                    SetSliderRangeAndValue(_sliderRotation, _txtRotationVal, 0, 360, _selectedLayer.Rotation);
+                }
+
+                SetSliderRangeAndValue(_sliderAlpha, _txtAlphaVal, 0, 100, _selectedLayer.Alpha * 100.0);
+
+                _txtColorHex.Text = _selectedLayer.ColorHex ?? "#00FF00";
+
+                if (m == "DotOnly")
+                {
+                    _chkOutline.IsEnabled = true;
+                    _chkOutline.Content = "启用外描边 (中心点)";
+                    _chkOutline.IsChecked = _selectedLayer.DotOutline;
+                }
+                else if (m == "CircleOnly")
+                {
+                    _chkOutline.IsEnabled = true;
+                    _chkOutline.Content = "启用外描边 (中心圆环)";
+                    _chkOutline.IsChecked = _selectedLayer.CircleOutline;
+                }
+                else if (m == "CustomImage")
+                {
+                    _chkOutline.IsEnabled = false;
+                    _chkOutline.Content = "启用外描边 (图片模式不适用)";
+                    _chkOutline.IsChecked = false;
+                }
+                else
+                {
+                    _chkOutline.IsEnabled = true;
+                    _chkOutline.Content = (m == "Square" || m == "Triangle" || m == "Heart" || m == "Sakura")
+                        ? "启用图形外描边"
+                        : "启用线条外描边";
+                    _chkOutline.IsChecked = _selectedLayer.ShowOutline;
+                }
+                SetSliderRangeAndValue(_sliderOutline, _txtOutlineVal, 0.1, 20, _selectedLayer.OutlineThickness);
+                if (_txtOutlineColor != null) _txtOutlineColor.Text = _selectedLayer.OutlineColorHex ?? "#000000";
+
+                _chkDot.IsChecked = _selectedLayer.ShowDot || (_selectedLayer.LineMode == "DotOnly");
+                _cboDotShape.SelectedIndex = (_selectedLayer.DotShape == "Circle" ? 1 : 0);
+                SetSliderRangeAndValue(_sliderDotSize, _txtDotSizeVal, 0.1, 60, _selectedLayer.DotSize);
+                _txtDotColor.Text = _selectedLayer.DotColorHex ?? "#FF0000";
+                _chkDotOutline.IsChecked = _selectedLayer.DotOutline;
+
+                _chkCircle.IsChecked = _selectedLayer.ShowCircle || (_selectedLayer.LineMode == "CircleOnly");
+                SetSliderRangeAndValue(_sliderCircleRadius, _txtCircleRadiusVal, 0.5, 500, _selectedLayer.CircleRadius > 0 ? _selectedLayer.CircleRadius : 20);
+                SetSliderRangeAndValue(_sliderCircleThick, _txtCircleThickVal, 0.1, 50, _selectedLayer.CircleThickness > 0 ? _selectedLayer.CircleThickness : 2);
+                _txtCircleColor.Text = _selectedLayer.CircleColorHex ?? "#00FF00";
+                if (_chkCircleOutline != null) _chkCircleOutline.IsChecked = _selectedLayer.CircleOutline;
+
+                if (_chkLayerHideOnLeftMouse != null) _chkLayerHideOnLeftMouse.IsChecked = _selectedLayer.HideOnLeftMouse;
+                if (_chkLayerHideOnRightMouse != null) _chkLayerHideOnRightMouse.IsChecked = _selectedLayer.HideOnRightMouse;
+                if (_chkLayerHideOnXButton1 != null) _chkLayerHideOnXButton1.IsChecked = _selectedLayer.HideOnXButton1;
+                if (_chkLayerHideOnXButton2 != null) _chkLayerHideOnXButton2.IsChecked = _selectedLayer.HideOnXButton2;
+                if (_chkRightMouseToggleMode != null) _chkRightMouseToggleMode.IsChecked = _config.RightMouseHideToggleMode;
+
+                UpdateInspectorSectionVisibility(m);
             }
-            if (_chkLayerHideOnRightMouse != null)
+            finally
             {
-                _chkLayerHideOnRightMouse.IsChecked = _selectedLayer.HideOnRightMouse;
+                _isUpdatingUi = false;
             }
 
             UpdateInspectorOffsets();
-
-            _isUpdatingUi = false;
         }
 
         private double GetImageAspectRatio(string path)
         {
             if (string.IsNullOrEmpty(path) || !File.Exists(path)) return 1.0;
-            try
+            BitmapImage bi = CrosshairRenderer.GetCachedBitmap(path);
+            if (bi != null && bi.PixelHeight > 0)
             {
-                BitmapImage bi = CrosshairRenderer.GetCachedBitmap(path);
-                if (bi != null && bi.PixelHeight > 0)
-                {
-                    return (double)bi.PixelWidth / bi.PixelHeight;
-                }
+                return (double)bi.PixelWidth / bi.PixelHeight;
             }
-            catch { }
             return 1.0;
         }
 
@@ -326,15 +509,21 @@ namespace CrosshairMaster.Views
             if (_selectedLayer != null)
             {
                 _isUpdatingUi = true;
-                if (_txtOffsetX != null && !_txtOffsetX.IsKeyboardFocusWithin)
+                try
                 {
-                    _txtOffsetX.Text = _selectedLayer.OffsetX.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
+                    if (_txtOffsetX != null && !_txtOffsetX.IsKeyboardFocusWithin)
+                    {
+                        _txtOffsetX.Text = Format3(_selectedLayer.OffsetX);
+                    }
+                    if (_txtOffsetY != null && !_txtOffsetY.IsKeyboardFocusWithin)
+                    {
+                        _txtOffsetY.Text = Format3(_selectedLayer.OffsetY);
+                    }
                 }
-                if (_txtOffsetY != null && !_txtOffsetY.IsKeyboardFocusWithin)
+                finally
                 {
-                    _txtOffsetY.Text = _selectedLayer.OffsetY.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
+                    _isUpdatingUi = false;
                 }
-                _isUpdatingUi = false;
             }
         }
 
@@ -344,54 +533,102 @@ namespace CrosshairMaster.Views
             newLayer.Name = string.Format("图层 #{0}", _config.Layers.Count + 1);
             _config.Layers.Add(newLayer);
             _selectedLayer = newLayer;
+            _config.SelectedLayerId = newLayer.Id;
+            _animateSelectedRowId = newLayer.Id;
+            _animateInspectorReveal = true;
 
             RefreshLayerList();
             LoadSelectedLayerIntoInspector();
             UpdateAllViews();
+            FlushSave();
         }
 
         private void UpdatePreview()
         {
             if (_previewCanvas == null) return;
-            double scale = _config.PreviewZoom > 0 ? _config.PreviewZoom : 10.0;
-            double cx = _previewCanvas.Width / 2.0;
-            double cy = _previewCanvas.Height / 2.0;
-            bool showGrid = _config.ShowPixelGrid;
+            int zoomVal = _config.PreviewZoom > 0 ? _config.PreviewZoom : 10;
+            double scale = zoomVal;
 
             if (_selectedLayer == null && _config.Layers != null && _config.Layers.Count > 0)
             {
                 _selectedLayer = _config.Layers.Find(l => l.Id == _config.SelectedLayerId) ?? _config.Layers[0];
             }
 
-            // ⭐ USER REQUEST: 切换仅选中的准星或者全部准星，默认是仅选中的准星
+            double viewW = (_previewScroll != null && _previewScroll.ViewportWidth > 20)
+                ? _previewScroll.ViewportWidth
+                : (_previewBox != null && _previewBox.ActualWidth > 20 ? _previewBox.ActualWidth - 4 : 340.0);
+            double viewH = (_previewScroll != null && _previewScroll.ViewportHeight > 20)
+                ? _previewScroll.ViewportHeight
+                : (_previewBox != null && _previewBox.ActualHeight > 20 ? _previewBox.ActualHeight - 4 : 256.0);
+
+            double maxHalfExtent = 0.0;
+            if (_config.PreviewOnlySelected)
+            {
+                maxHalfExtent = CrosshairRenderer.EstimateLayerHalfExtentDip(_selectedLayer) * scale;
+            }
+            else if (_config.Layers != null)
+            {
+                foreach (CrosshairLayer l in _config.Layers)
+                {
+                    if (l != null && l.Enabled)
+                    {
+                        maxHalfExtent = Math.Max(maxHalfExtent, CrosshairRenderer.EstimateLayerHalfExtentDip(l) * scale);
+                    }
+                }
+            }
+
+            double neededSpan = Math.Min(2200.0, Math.Ceiling(maxHalfExtent * 2.0 + 40.0));
+            double cw = Math.Max(viewW, neededSpan);
+            double ch = Math.Max(viewH, neededSpan);
+            bool sizeOrZoomChanged = Math.Abs(_previewCanvas.Width - cw) > 2.0 || Math.Abs(_previewCanvas.Height - ch) > 2.0 || _lastPreviewZoomForScroll != zoomVal;
+            _previewCanvas.Width = cw;
+            _previewCanvas.Height = ch;
+
+            double cx = cw / 2.0;
+            double cy = ch / 2.0;
+            bool showGrid = _config.ShowPixelGrid;
+
             if (_config.PreviewOnlySelected)
             {
                 _previewCanvas.Children.Clear();
-                if (showGrid && scale >= 4.0)
-                {
-                    CrosshairRenderer.DrawPixelGrid(_previewCanvas, cx, cy, scale);
-                }
+                if (showGrid && scale >= 4.0) CrosshairRenderer.DrawPixelGrid(_previewCanvas, cx, cy, scale);
                 if (_selectedLayer != null)
                 {
-                    // ⭐ 预览窗口始终锁定居中显示 (applyOffset = false)，避免拖拽坐标时飞出预览框无法观察
                     CrosshairRenderer.RenderSingleLayer(_previewCanvas, _selectedLayer, cx, cy, scale, applyOffset: false);
                 }
-                if (showGrid && scale >= 6.0)
-                {
-                    CrosshairRenderer.DrawCenterMarker(_previewCanvas, cx, cy, scale);
-                }
+                if (showGrid && scale >= 6.0) CrosshairRenderer.DrawCenterMarker(_previewCanvas, cx, cy, scale);
             }
             else
             {
-                // ⭐ 预览窗口始终锁定居中显示 (applyOffset = false)，避免拖拽坐标时飞出预览框无法观察
                 CrosshairRenderer.RenderLayers(_previewCanvas, _config.Layers, cx, cy, scale, showGrid, applyOffset: false);
+            }
+
+            if (sizeOrZoomChanged && _previewScroll != null)
+            {
+                _lastPreviewZoomForScroll = zoomVal;
+                if ((cw > viewW + 1.0 || ch > viewH + 1.0) && !_previewScrollCenterPending)
+                {
+                    _previewScrollCenterPending = true;
+                    _previewScroll.Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        _previewScrollCenterPending = false;
+                        if (_previewScroll == null || _previewCanvas == null) return;
+                        double liveW = _previewCanvas.Width;
+                        double liveH = _previewCanvas.Height;
+                        _previewScroll.ScrollToHorizontalOffset(Math.Max(0.0, (liveW - _previewScroll.ViewportWidth) / 2.0));
+                        _previewScroll.ScrollToVerticalOffset(Math.Max(0.0, (liveH - _previewScroll.ViewportHeight) / 2.0));
+                    }), System.Windows.Threading.DispatcherPriority.Loaded);
+                }
             }
         }
 
         public void UpdateAllViews()
         {
             UpdatePreview();
-            _overlayWindow.SetLayers(_config.Layers);
+            if (_overlayWindow != null)
+            {
+                _overlayWindow.SetLayers(_config.Layers);
+            }
         }
 
         private void UpdatePreviewBackground()
@@ -406,40 +643,29 @@ namespace CrosshairMaster.Views
                 dg.Children.Add(new GeometryDrawing(new SolidColorBrush(Color.FromRgb(24, 24, 34)), null, new RectangleGeometry(new Rect(0, 0, 16, 16))));
                 dg.Children.Add(new GeometryDrawing(new SolidColorBrush(Color.FromRgb(36, 36, 48)), null, new RectangleGeometry(new Rect(0, 0, 8, 8))));
                 dg.Children.Add(new GeometryDrawing(new SolidColorBrush(Color.FromRgb(36, 36, 48)), null, new RectangleGeometry(new Rect(8, 8, 8, 8))));
-                DrawingBrush db = new DrawingBrush(dg) { Viewport = new Rect(0, 0, 16, 16), ViewportUnits = BrushMappingMode.Absolute, TileMode = TileMode.Tile };
-                _previewBox.Background = db;
+                _previewBox.Background = new DrawingBrush(dg) { Viewport = new Rect(0, 0, 16, 16), ViewportUnits = BrushMappingMode.Absolute, TileMode = TileMode.Tile };
             }
             else if (bg == "Desert")
             {
-                LinearGradientBrush lgb = new LinearGradientBrush(Color.FromRgb(95, 84, 68), Color.FromRgb(70, 62, 48), new Point(0, 0), new Point(1, 1));
-                _previewBox.Background = lgb;
+                _previewBox.Background = new LinearGradientBrush(Color.FromRgb(95, 84, 68), Color.FromRgb(70, 62, 48), new Point(0, 0), new Point(1, 1));
             }
             else if (bg == "BrightSky")
             {
-                LinearGradientBrush lgb = new LinearGradientBrush(Color.FromRgb(180, 205, 230), Color.FromRgb(140, 175, 210), new Point(0, 0), new Point(0, 1));
-                _previewBox.Background = lgb;
+                _previewBox.Background = new LinearGradientBrush(Color.FromRgb(180, 205, 230), Color.FromRgb(140, 175, 210), new Point(0, 0), new Point(0, 1));
             }
             else if (bg == "DarkCorner")
             {
-                RadialGradientBrush rgb = new RadialGradientBrush(Color.FromRgb(22, 22, 30), Color.FromRgb(8, 8, 12));
-                _previewBox.Background = rgb;
+                _previewBox.Background = new RadialGradientBrush(Color.FromRgb(22, 22, 30), Color.FromRgb(8, 8, 12));
             }
             else if (bg == "CustomImage" && !string.IsNullOrEmpty(_config.CustomBgImagePath) && File.Exists(_config.CustomBgImagePath))
             {
-                try
+                BitmapImage bi = CrosshairRenderer.GetCachedBitmap(_config.CustomBgImagePath);
+                if (bi != null)
                 {
-                    BitmapImage bi = new BitmapImage();
-                    bi.BeginInit();
-                    bi.UriSource = new Uri(_config.CustomBgImagePath, UriKind.Absolute);
-                    bi.CacheOption = BitmapCacheOption.OnLoad;
-                    bi.EndInit();
-                    ImageBrush ib = new ImageBrush(bi) { Stretch = Stretch.UniformToFill };
-                    _previewBox.Background = ib;
+                    _previewBox.Background = new ImageBrush(bi) { Stretch = Stretch.UniformToFill };
+                    return;
                 }
-                catch
-                {
-                    _previewBox.Background = new SolidColorBrush(Color.FromRgb(14, 14, 18));
-                }
+                _previewBox.Background = new SolidColorBrush(Color.FromRgb(14, 14, 18));
             }
             else
             {
@@ -449,6 +675,7 @@ namespace CrosshairMaster.Views
 
         private void OnPreviewBgChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (_isUpdatingUi) return;
             switch (_cboPreviewBg.SelectedIndex)
             {
                 case 0: _config.PreviewBackground = "Dark"; break;
@@ -459,9 +686,11 @@ namespace CrosshairMaster.Views
                 case 5:
                     if (string.IsNullOrEmpty(_config.CustomBgImagePath) || !File.Exists(_config.CustomBgImagePath))
                     {
-                        OpenFileDialog dlg = new OpenFileDialog();
-                        dlg.Title = "选择游戏背景截图";
-                        dlg.Filter = "图片文件 (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp|所有文件 (*.*)|*.*";
+                        OpenFileDialog dlg = new OpenFileDialog
+                        {
+                            Title = "选择背景图片",
+                            Filter = "图片文件 (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp|所有文件 (*.*)|*.*"
+                        };
                         if (dlg.ShowDialog() == true)
                         {
                             _config.CustomBgImagePath = dlg.FileName;
@@ -481,10 +710,10 @@ namespace CrosshairMaster.Views
             }
 
             UpdatePreviewBackground();
-            _config.Save();
+            ScheduleSave();
         }
 
-        private int GetBgComboIndex(string bg)
+        private static int GetBgComboIndex(string bg)
         {
             if (bg == "Checkerboard") return 1;
             if (bg == "Desert") return 2;
@@ -494,22 +723,7 @@ namespace CrosshairMaster.Views
             return 0;
         }
 
-        private int GetThemePresetIndex(string theme)
-        {
-            if (theme == "AppleDark" || string.IsNullOrEmpty(theme)) return 0;
-            if (theme == "AppleMint") return 1;
-            if (theme == "AppleOrange") return 2;
-            if (theme == "ApplePurple") return 3;
-            if (theme == "AppleSilver") return 4;
-            if (theme == "CyberNeon") return 5;
-            if (theme == "CrimsonFury") return 6;
-            if (theme == "EsportsEmerald") return 7;
-            if (theme == "GoldenVanguard") return 8;
-            if (theme == "ApplePink") return 9;
-            return 0;
-        }
-
-        private void UpdateZoomPillsStyles(StackPanel panel)
+        private void UpdateZoomPillsStyles(Panel panel)
         {
             foreach (UIElement child in panel.Children)
             {
@@ -517,13 +731,12 @@ namespace CrosshairMaster.Views
                 if (b != null)
                 {
                     bool isCur = b.Content.ToString() == string.Format("{0}x", _config.PreviewZoom);
-                    b.Background = isCur ? _themeAccentBrush : new SolidColorBrush(NeutralBtnColor);
-                    b.Foreground = isCur ? Brushes.Black : Brushes.White;
+                    b.SetResourceReference(Control.BackgroundProperty, isCur ? "ThemeAccentBrush" : "ThemeNeutralBtnBrush");
+                    b.SetResourceReference(Control.ForegroundProperty, isCur ? "ThemeAccentFgBrush" : "ThemeNeutralBtnFgBrush");
                 }
             }
         }
 
-        // ⭐ USER REQUEST: 准星物理像素实时预览切换按钮样式更新 (仅选中 vs 全部)
         private void UpdatePreviewSwitchStyles()
         {
             if (_btnPreviewSingle == null || _btnPreviewAll == null) return;
@@ -531,37 +744,44 @@ namespace CrosshairMaster.Views
 
             if (onlySelected)
             {
-                _btnPreviewSingle.Background = _themeAccentBrush;
-                _btnPreviewSingle.Foreground = Brushes.Black;
-                _btnPreviewSingle.FontWeight = FontWeights.Bold;
-
+                _btnPreviewSingle.SetResourceReference(Control.BackgroundProperty, "ThemeAccentBrush");
+                _btnPreviewSingle.SetResourceReference(Control.ForegroundProperty, "ThemeAccentFgBrush");
                 _btnPreviewAll.Background = Brushes.Transparent;
-                _btnPreviewAll.Foreground = _themeTextBrush ?? Brushes.White;
-                _btnPreviewAll.FontWeight = FontWeights.Normal;
+                _btnPreviewAll.SetResourceReference(Control.ForegroundProperty, "ThemeTextBrush");
             }
             else
             {
                 _btnPreviewSingle.Background = Brushes.Transparent;
-                _btnPreviewSingle.Foreground = _themeTextBrush ?? Brushes.White;
-                _btnPreviewSingle.FontWeight = FontWeights.Normal;
-
-                _btnPreviewAll.Background = _themeAccentBrush;
-                _btnPreviewAll.Foreground = Brushes.Black;
-                _btnPreviewAll.FontWeight = FontWeights.Bold;
+                _btnPreviewSingle.SetResourceReference(Control.ForegroundProperty, "ThemeTextBrush");
+                _btnPreviewAll.SetResourceReference(Control.BackgroundProperty, "ThemeAccentBrush");
+                _btnPreviewAll.SetResourceReference(Control.ForegroundProperty, "ThemeAccentFgBrush");
             }
+            _btnPreviewSingle.FontWeight = onlySelected ? FontWeights.Bold : FontWeights.Normal;
+            _btnPreviewAll.FontWeight = !onlySelected ? FontWeights.Bold : FontWeights.Normal;
         }
 
         private void UpdateStatusBadge()
         {
             if (_statusBadge != null)
             {
-                _statusBadge.Text = _config.OverlayEnabled ? string.Format("● 准星开启 ({0})", _config.ToggleHotKeyName) : string.Format("○ 准星关闭 ({0})", _config.ToggleHotKeyName);
-                _statusBadge.Foreground = _config.OverlayEnabled ? new SolidColorBrush(Color.FromRgb(52, 199, 89)) : new SolidColorBrush(Color.FromRgb(142, 142, 147));
+                _statusBadge.Text = _config.OverlayEnabled
+                    ? string.Format("● 准星开启 ({0})", _config.ToggleHotKeyName)
+                    : string.Format("○ 准星关闭 ({0})", _config.ToggleHotKeyName);
+                if (_config.OverlayEnabled)
+                {
+                    _statusBadge.Foreground = MakeFrozenBrush(Color.FromRgb(52, 199, 89));
+                }
+                else
+                {
+                    _statusBadge.SetResourceReference(TextBlock.ForegroundProperty, "ThemeSubTextBrush");
+                }
             }
             if (_btnToggleOverlay != null)
             {
-                _btnToggleOverlay.Content = _config.OverlayEnabled ? string.Format("关闭准星 ({0})", _config.ToggleHotKeyName) : string.Format("开启准星 ({0})", _config.ToggleHotKeyName);
-                _btnToggleOverlay.Background = new SolidColorBrush(_config.OverlayEnabled ? DangerBtnColor : NeutralBtnColor);
+                _btnToggleOverlay.Content = _config.OverlayEnabled
+                    ? string.Format("关闭准星 ({0})", _config.ToggleHotKeyName)
+                    : string.Format("开启准星 ({0})", _config.ToggleHotKeyName);
+                ApplyButtonStyleType(_btnToggleOverlay, _config.OverlayEnabled ? ButtonKind.Danger : ButtonKind.Neutral);
             }
             if (_txtHkOverlayHint != null)
             {
@@ -578,8 +798,10 @@ namespace CrosshairMaster.Views
             _config.OverlayEnabled = !_config.OverlayEnabled;
             _overlayWindow.SetOverlayActive(_config.OverlayEnabled);
             UpdateStatusBadge();
-            _config.Save();
+            UpdateOverlayDiagnosticUI();
+            AnimatePulse(_statusBadge, 0.90, 180);
+            AnimatePulse(_btnToggleOverlay, 0.93, 170);
+            FlushSave();
         }
-
     }
 }

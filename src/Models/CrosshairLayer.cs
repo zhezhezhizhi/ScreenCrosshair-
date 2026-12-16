@@ -15,7 +15,6 @@ namespace CrosshairMaster.Models
         [DataMember]
         public bool Enabled { get; set; }
 
-        // Mode: Both (十字), HorizontalOnly (仅横线), VerticalOnly (仅竖线), TShape (T字), DotOnly (纯点), CircleOnly (纯圆), Brackets (括号)
         [DataMember]
         public string LineMode { get; set; }
 
@@ -50,7 +49,7 @@ namespace CrosshairMaster.Models
         public double DotSize { get; set; }
 
         [DataMember]
-        public string DotShape { get; set; } // "Square" (像素方块 - 推荐默认) or "Circle" (圆形)
+        public string DotShape { get; set; }
 
         [DataMember]
         public string DotColorHex { get; set; }
@@ -79,18 +78,21 @@ namespace CrosshairMaster.Models
         [DataMember]
         public double OffsetY { get; set; }
 
-        // Rotation (⭐ USER REQUEST: 可以设置准星旋转)
         [DataMember]
         public double Rotation { get; set; }
 
-        // Mouse Hold Hiding (⭐ USER REQUEST: 只对勾选的单一图层隐藏)
         [DataMember]
         public bool HideOnLeftMouse { get; set; }
 
         [DataMember]
         public bool HideOnRightMouse { get; set; }
 
-        // Custom Image Reticle (⭐ USER REQUEST: 支持导入图片作为准星)
+        [DataMember]
+        public bool HideOnXButton1 { get; set; }
+
+        [DataMember]
+        public bool HideOnXButton2 { get; set; }
+
         [DataMember]
         public string CustomImagePath { get; set; }
 
@@ -103,27 +105,15 @@ namespace CrosshairMaster.Models
         [DataMember]
         public double ImageRotation { get; set; }
 
-        // ⭐ USER REQUEST: 纵横比锁定 (锁定则保持原比例，未锁定则按宽高压缩/拉伸)
         [DataMember]
         public bool LockAspectRatio { get; set; }
 
-        // Asymmetric arm lengths (optional advanced feature)
-        [DataMember]
-        public bool CustomArms { get; set; }
-
-        [DataMember]
-        public double LengthTop { get; set; }
-
-        [DataMember]
-        public double LengthBottom { get; set; }
-
-        [DataMember]
-        public double LengthLeft { get; set; }
-
-        [DataMember]
-        public double LengthRight { get; set; }
-
         public CrosshairLayer()
+        {
+            InitDefaults();
+        }
+
+        private void InitDefaults()
         {
             Id = Guid.NewGuid().ToString("N");
             Name = "新准星图层";
@@ -140,7 +130,7 @@ namespace CrosshairMaster.Models
 
             ShowDot = false;
             DotSize = 2;
-            DotShape = "Square"; // Default to square pixel dot!
+            DotShape = "Square";
             DotColorHex = "#FF0000";
             DotOutline = true;
 
@@ -155,18 +145,74 @@ namespace CrosshairMaster.Models
             Rotation = 0;
             HideOnLeftMouse = false;
             HideOnRightMouse = false;
+            HideOnXButton1 = false;
+            HideOnXButton2 = false;
 
             CustomImagePath = "";
             ImageWidth = 32;
             ImageHeight = 32;
             ImageRotation = 0;
             LockAspectRatio = true;
+        }
 
-            CustomArms = false;
-            LengthTop = 12;
-            LengthBottom = 12;
-            LengthLeft = 12;
-            LengthRight = 12;
+        [OnDeserializing]
+        private void OnDeserializing(StreamingContext context)
+        {
+            InitDefaults();
+        }
+
+        [OnDeserialized]
+        private void OnDeserialized(StreamingContext context)
+        {
+            Sanitize();
+        }
+
+        public const double MinOffset = -10000.0;
+        public const double MaxOffset = 10000.0;
+
+        public static double ClampOffset(double value)
+        {
+            if (double.IsNaN(value) || double.IsInfinity(value)) return 0.0;
+            double rounded = Math.Round(value, 3);
+            if (rounded < MinOffset) return MinOffset;
+            if (rounded > MaxOffset) return MaxOffset;
+            return rounded;
+        }
+
+        private static double SanitizeFinite(double val, double fallback, double min, double max)
+        {
+            if (double.IsNaN(val) || double.IsInfinity(val)) return fallback;
+            if (val < min) return min;
+            if (val > max) return max;
+            return val;
+        }
+
+        public void Sanitize()
+        {
+            if (string.IsNullOrEmpty(Id)) Id = Guid.NewGuid().ToString("N");
+            if (string.IsNullOrEmpty(Name)) Name = "准星图层";
+            if (string.IsNullOrEmpty(LineMode)) LineMode = "Both";
+            if (string.IsNullOrEmpty(ColorHex)) ColorHex = "#00FF00";
+            if (string.IsNullOrEmpty(OutlineColorHex)) OutlineColorHex = "#000000";
+            if (string.IsNullOrEmpty(DotShape)) DotShape = "Square";
+            if (string.IsNullOrEmpty(DotColorHex)) DotColorHex = "#FF0000";
+            if (string.IsNullOrEmpty(CircleColorHex)) CircleColorHex = "#00FF00";
+            if (CustomImagePath == null) CustomImagePath = "";
+
+            Length = SanitizeFinite(Length, 12.0, 0.0, 2000.0);
+            Thickness = SanitizeFinite(Thickness, 2.0, 0.1, 200.0);
+            Gap = SanitizeFinite(Gap, 5.0, -500.0, 1000.0);
+            Alpha = SanitizeFinite(Alpha, 1.0, 0.0, 1.0);
+            OutlineThickness = SanitizeFinite(OutlineThickness, 1.0, 0.1, 100.0);
+            DotSize = SanitizeFinite(DotSize, 2.0, 0.1, 200.0);
+            CircleRadius = SanitizeFinite(CircleRadius, 20.0, 0.1, 2000.0);
+            CircleThickness = SanitizeFinite(CircleThickness, 2.0, 0.1, 200.0);
+            OffsetX = ClampOffset(OffsetX);
+            OffsetY = ClampOffset(OffsetY);
+            Rotation = SanitizeFinite(Rotation, 0.0, -3600.0, 3600.0);
+            ImageWidth = SanitizeFinite(ImageWidth, 32.0, 4.0, 2000.0);
+            ImageHeight = SanitizeFinite(ImageHeight, 32.0, 4.0, 2000.0);
+            ImageRotation = SanitizeFinite(ImageRotation, 0.0, -3600.0, 3600.0);
         }
 
         public CrosshairLayer Clone()
